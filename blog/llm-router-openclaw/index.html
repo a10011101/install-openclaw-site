@@ -3,27 +3,27 @@
 <head>
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-  <title>OpenClaw Fallback Model: Router, Failover, and the Next Answer | install-openclaw.net</title>
-  <meta name="description" content="An OpenClaw fallback model answers this turn when the primary fails. Set the chain, then see when a model router or LLM proxy is the better path."/>
+  <title>LLM Gateway for OpenClaw: One Endpoint, Many Models | install-openclaw.net</title>
+  <meta name="description" content="An LLM gateway sits between OpenClaw and your model providers. Use it as an LLM router to add fallbacks, cap spend, and swap models without rewriting every job."/>
   <script async src="https://www.googletagmanager.com/gtag/js?id=G-RKCCVN536P"></script>
   <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','G-RKCCVN536P');</script>
   <link rel="preconnect" href="https://fonts.googleapis.com"/>
   <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Fira+Code:wght@400;500;600&display=swap" rel="stylesheet"/>
   <link rel="canonical" href="https://install-openclaw.net/blog/llm-router-openclaw/"/>
   <link rel="stylesheet" href="/assets/style.css"/>
-  <meta property="og:title" content="OpenClaw Fallback Model: Router, Failover, and the Next Answer"/>
-  <meta property="og:description" content="An OpenClaw fallback model answers this turn when the primary fails. Set the chain, then see when a model router or LLM proxy is the better path."/>
+  <meta property="og:title" content="LLM Gateway for OpenClaw: One Endpoint, Many Models"/>
+  <meta property="og:description" content="An LLM gateway sits between OpenClaw and your model providers. Use it as an LLM router to add fallbacks, cap spend, and swap models without rewriting every job."/>
   <meta property="og:type" content="article"/>
   <meta property="og:url" content="https://install-openclaw.net/blog/llm-router-openclaw/"/>
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
     "@type": "Article",
-    "headline": "OpenClaw Fallback Model: Router, Failover, and the Next Answer",
-    "description": "An OpenClaw fallback model answers this turn when the primary fails. Set the chain, then see when a model router or LLM proxy is the better path.",
+    "headline": "LLM Gateway for OpenClaw: One Endpoint, Many Models",
+    "description": "An LLM gateway sits between OpenClaw and your model providers. Use it as an LLM router to add fallbacks, cap spend, and swap models without rewriting every job.",
     "url": "https://install-openclaw.net/blog/llm-router-openclaw/",
-    "datePublished": "2026-11-24",
-    "dateModified": "2026-11-24",
+    "datePublished": "2026-11-27",
+    "dateModified": "2026-11-27",
     "author": {
       "@type": "Organization",
       "name": "GetMicroservices"
@@ -67,132 +67,120 @@
 
 <div class="article-header">
   <a class="back-link" href="/blog/">Back to Blog</a>
-  <div class="post-tag">// fallback model</div>
-  <div class="post-meta">2026-11-24 · 6 min read</div>
-  <h1>OpenClaw Fallback Model: Router, Failover, and the Next Answer</h1>
-  <p class="lead">An OpenClaw fallback model is the next model in the chain. It answers this turn. It does not replace the primary.</p>
+  <div class="post-tag">// llm gateway</div>
+  <div class="post-meta">2026-11-27 · 8 min read</div>
+  <h1>LLM Gateway for OpenClaw: One Endpoint, Many Models</h1>
+  <p class="lead">An LLM gateway sits between OpenClaw and your providers. Route cheap work to a small model, keep a strong fallback, and change models without rewriting every job.</p>
 </div>
 
 <div class="article-body">
 
-  <p>An <strong>OpenClaw fallback model</strong> is the next model OpenClaw tries after the current one fails. It is not a second assistant, and it is not a new install. Memory, skills, and channels stay where they are. Only the model attempt changes.</p>
+  <p>An <strong>LLM gateway</strong> is the service between <a href="/blog/what-is-openclaw/">OpenClaw</a> and the models that answer. OpenClaw sends a prompt. The gateway picks a real model, calls it, and returns the reply. You keep one base URL and one key. The gateway holds vendor keys, price rules, and the fallback list.</p>
 
-  <p><a href="/blog/what-is-openclaw/">OpenClaw</a> is the assistant. The model is the engine for one attempt. If that engine is rate limited, overloaded, or silent, the fallback list is the ordered plan for the rest of this turn. The next turn starts on the primary again.</p>
-
-  <p>A router and a fallback list are easy to mix up. A model router chooses which upstream a request may reach. An OpenClaw fallback model is what runs after that request already failed. You can use both. They are not the same setting.</p>
+  <p>A single model string is enough on day one. It gets awkward when heartbeats should stay cheap, coding should use a stronger model, and private notes should stay local. An LLM router makes those choices in one place. This guide covers the proxy setup, the rules that save money, and when you should skip the extra process.</p>
 
   <nav class="toc">
     <div class="toc-label">// contents</div>
     <ol>
-      <li><a href="#what-it-does">What an OpenClaw Fallback Model Does</a></li>
-      <li><a href="#model-router">OpenClaw Model Router vs the Fallback List</a></li>
-      <li><a href="#clawrouter">LLM Router OpenClaw: ClawRouter</a></li>
-      <li><a href="#failover">OpenClaw Model Failover, in Order</a></li>
-      <li><a href="#llm-proxy">OpenClaw LLM Proxy</a></li>
-      <li><a href="#multi-model">OpenClaw Multi Model Routing That Stays Boring</a></li>
+      <li><a href="#what-it-does">What an LLM Gateway Does</a></li>
+      <li><a href="#router-vs-default">LLM Router vs One Default</a></li>
+      <li><a href="#proxy">OpenClaw LLM Proxy</a></li>
+      <li><a href="#rules">AI Model Router Rules</a></li>
+      <li><a href="#open-source">Open Source LLM Router</a></li>
+      <li><a href="#skip">When to Skip the Gateway</a></li>
     </ol>
   </nav>
 
-  <h2 id="what-it-does">What an OpenClaw Fallback Model Does</h2>
+  <h2 id="what-it-does">What an LLM Gateway Does for OpenClaw</h2>
 
-  <p>The configured default lives at <code>agents.defaults.model.primary</code>. The ordered list lives at <code>agents.defaults.model.fallbacks</code>. OpenClaw walks that list only when the failure is worth failing over. A wrong key, a user cancel, and a hard timeout are not the same event.</p>
+  <p>An LLM gateway accepts one request format, usually an OpenAI-compatible chat call, and forwards it to Anthropic, OpenAI, Google, a smaller host, or a local server. OpenClaw only needs a provider id, a model id, and a URL that answers.</p>
 
-  <p>Set the chain from the CLI, or write the same list in config:</p>
+  <ul>
+    <li><strong>Aliases.</strong> You call <code>fast-chat</code> or <code>strong-chat</code>. The map points those names at this month's model. A rename is one edit, not a sweep of every OpenClaw file.</li>
+    <li><strong>Fallbacks.</strong> If the first model rate-limits or times out, the gateway tries the next one and still returns a normal reply.</li>
+    <li><strong>Spend logs.</strong> You see which job burned tokens, including a heartbeat that quietly hit a frontier model.</li>
+    <li><strong>An audit trail.</strong> The log shows the model id that actually answered when two providers sit in the list.</li>
+  </ul>
 
-  <pre><code>openclaw models fallbacks list
-openclaw models fallbacks add openai/gpt-5.4-mini
-openclaw models fallbacks remove openai/gpt-5.4-mini</code></pre>
+  <p>OpenClaw already has primary and fallback fields. A gateway does not replace them. Use those fields when the assistant should switch among providers it already knows. Use a gateway when several apps should share the same routes, or when alias names should survive vendor changes. Primary and fallbacks still live in the <a href="/blog/openclaw-llm-model/">OpenClaw model config</a>.</p>
+
+  <h2 id="router-vs-default">LLM Router vs a Single Default Model</h2>
+
+  <p>A single default is enough when you have one provider key, one quality bar, and one bill. Set primary, add one fallback on a different provider, and stop. Stay there until a bill, an outage, or a privacy rule forces a change.</p>
+
+  <p>Add an LLM router when at least one of these is true:</p>
+
+  <ul>
+    <li><strong>Two cost tiers.</strong> Short checks and long writing should not share a price.</li>
+    <li><strong>Two privacy tiers.</strong> Private files stay on a <a href="/blog/what-is-a-local-llm/">local LLM</a>. Public research can use a hosted model.</li>
+    <li><strong>More than one client.</strong> Another script or agent should use the same routes as OpenClaw.</li>
+    <li><strong>Frequent model tests.</strong> A new id should be a gateway edit, not a restart on every box.</li>
+  </ul>
+
+  <p>If none of those are true, skip the router. It is another process that can go down, and then your own proxy blocks the assistant. <a href="/blog/openclaw-multi-model-ai/">Multi-model OpenClaw</a> can already point one session at a different engine.</p>
+
+  <h2 id="proxy">An OpenClaw LLM Proxy You Can Point At</h2>
+
+  <p>Treat the gateway as an OpenAI-compatible provider. OpenClaw keeps speaking its normal <code>provider/model-name</code> string. The OpenClaw LLM proxy is just another base URL.</p>
+
+  <p>A practical shape, using names you control:</p>
 
   <pre><code>{
   "agents": {
     "defaults": {
       "model": {
-        "primary": "anthropic/claude-sonnet-4-6",
-        "fallbacks": ["openai/gpt-5.4-mini", "ollama/qwen3.5:27b"]
+        "primary": "gateway/fast-chat",
+        "fallbacks": ["gateway/strong-chat", "ollama/qwen2.5:14b"]
       }
     }
   }
 }</code></pre>
 
-  <p>Order is the policy. Put the model you want next in the first slot, not the cheapest model you happen to have a key for. A fallback that cannot call tools will finish the turn with a weaker answer, and you will blame the primary. Compare candidates in <a href="/blog/openclaw-llm-model/">choosing an OpenClaw LLM</a> before you add a third name.</p>
+  <p><code>gateway/fast-chat</code> is an alias, not a model you buy. Map <code>fast-chat</code> to a small hosted model and <code>strong-chat</code> to a frontier model. Keep a local Ollama tag last, and do not put it first until it passes a tool call.</p>
 
-  <p>The winning fallback answers this turn only. OpenClaw does not save it as the session model. Status can show that a fallback answered. The next message still starts on the selected primary, unless you pinned a different model yourself.</p>
+  <p>Point the provider base URL at the proxy. Store the proxy key in provider auth or an env file, not in a file you might commit. After a restart, force a tool call and confirm the alias in the gateway log. If the call hangs, use the <a href="/blog/openclaw-llm-timeout/">timeout notes</a> before you add another provider. The <a href="/blog/ollama-llm/">Ollama LLM guide</a> covers that local fallback.</p>
 
-  <h2 id="model-router">OpenClaw Model Router vs the Fallback List</h2>
+  <h2 id="rules">AI Model Router Rules That Actually Save Money</h2>
 
-  <p>An <strong>OpenClaw model router</strong> is a provider that fronts many upstream models with one credential and one catalog. ClawRouter is the bundled router. You point OpenClaw at it, and the key's policy decides which models appear.</p>
-
-  <p>The fallback list does not care how you reached the primary. Your primary can be a ClawRouter ref, and the next OpenClaw fallback model can be a direct provider or a local model. The router controls access and budget. The fallback list controls recovery.</p>
-
-  <p>Do not list the same model twice under two names. If both refs hit the same key, the second attempt fails for the same reason. A real second hop uses a different provider, or a <a href="/blog/self-hosted-llm/">self-hosted LLM</a> that does not share that key.</p>
-
-  <h2 id="clawrouter">LLM Router OpenClaw: ClawRouter</h2>
-
-  <p>ClawRouter ships with OpenClaw. The provider id is <code>clawrouter</code>. The default origin is <code>https://clawrouter.openclaw.ai</code>. Auth is the <code>CLAWROUTER_API_KEY</code> environment variable. Do not paste that key into a chat or a commit.</p>
-
-  <pre><code>openclaw onboard --auth-choice clawrouter-api-key
-openclaw models list --all --provider clawrouter
-openclaw models set clawrouter/openai/gpt-5.5</code></pre>
-
-  <p>Use the refs the catalog returns, such as <code>clawrouter/openai/gpt-5.5</code>. If <code>plugins.allow</code> is set, add <code>clawrouter</code>. For a private deployment, set <code>models.providers.clawrouter.baseUrl</code> and store the key as an env reference on <code>apiKey</code>.</p>
-
-  <p>An empty catalog is usually the key's policy, not a broken install. ClawRouter checks grants and budget when the request is sent. The router does not replace <code>agents.defaults.model.fallbacks</code>. If the routed model times out, OpenClaw still walks your fallback list. A router outage with an empty list is a single point of failure.</p>
-
-  <h2 id="failover">OpenClaw Model Failover, in Order</h2>
-
-  <p><strong>OpenClaw model failover</strong> has two stages before it gives up.</p>
-
-  <p>First it stays on the same model. Temporary rate limits get a bounded retry on the current transcript. Auth profiles for that provider rotate when the failure calls for a different credential. Overloaded and rate-limit errors allow one same-provider profile rotation by default, then the chain moves on.</p>
-
-  <p>Second, if that provider is exhausted, OpenClaw moves to the next OpenClaw fallback model. Each candidate gets its own attempt budget. <code>agents.defaults.timeoutSeconds</code> applies per attempt, so a long chain can outlast one timeout setting. A user cancel stops the whole chain. A final run timeout, or the idle-timeout cost breaker, also stops it. Those stops are terminal. They are not a request to try the next model.</p>
-
-  <p>These sources are allowed to use the configured fallbacks:</p>
-
-  <ul>
-    <li>The configured default primary.</li>
-    <li>A cron job model, unless that job sets <code>payload.fallbacks</code>. An empty list makes the job strict. See <a href="/blog/openclaw-cron-jobs/">OpenClaw cron jobs</a> for the schedule.</li>
-    <li>An agent model object that includes its own <code>fallbacks</code>.</li>
-  </ul>
-
-  <p>These sources are strict:</p>
-
-  <ul>
-    <li>A model you picked with <code>/model</code>, the model picker, or <code>sessions.patch</code>. If it fails before a reply, OpenClaw reports the error. It does not quietly answer from another model.</li>
-    <li>An agent primary with no fallbacks of its own. Set <code>fallbacks</code> to an empty list when you want that strict behavior written down.</li>
-  </ul>
-
-  <p>A transcript write conflict does not change models. If the run looks like a hang, start with the <a href="/blog/openclaw-llm-timeout/">OpenClaw timeout</a> guide. A model that never sends a token needs a longer provider clock or a faster model. Adding fallbacks does not fix a primary that is still loading weights.</p>
-
-  <h2 id="llm-proxy">OpenClaw LLM Proxy</h2>
-
-  <p>An <strong>OpenClaw LLM proxy</strong> is a gateway in front of provider APIs. LiteLLM is the usual self-hosted one. Cloudflare AI Gateway is another. You onboard the proxy as a provider, and OpenClaw sends model calls to that base URL.</p>
-
-  <pre><code>openclaw onboard --auth-choice litellm-api-key</code></pre>
-
-  <p>The proxy can do its own backend routing, spend limits, and logs. That routing is not OpenClaw's fallback list. If LiteLLM fails over inside one request, OpenClaw still sees one provider. If the proxy host is down, only the next OpenClaw fallback model on a different provider will answer.</p>
-
-  <p>Use a proxy for one bill and one key policy. Use the fallback list for a second provider that does not share that outage. Keep the proxy key in the auth store or an env reference, and put a custom origin on the provider <code>baseUrl</code>.</p>
-
-  <h2 id="multi-model">OpenClaw Multi Model Routing That Stays Boring</h2>
-
-  <p><strong>OpenClaw multi model routing</strong> is three decisions, not a mesh of agents.</p>
+  <p>An AI model router saves money only when the rules match the work. A policy that sends everything to the expensive model is a slower way to overpay. Start with three rules and a week of logs.</p>
 
   <ol>
-    <li>Primary: the model that should answer a normal chat turn.</li>
-    <li>Fallbacks: one or two models that can finish a failed turn, on a different provider if you can.</li>
-    <li>Optional utility model: a cheaper model for short internal work such as titles. That is not the chat fallback. <code>imageModel</code> is also separate. It runs when the primary cannot accept images.</li>
+    <li><strong>Default to the small model.</strong> Heartbeats, classification, and short replies stay on <code>fast-chat</code>.</li>
+    <li><strong>Escalate on failure or task type.</strong> Coding, multi-step research, and any turn that already failed once go to <code>strong-chat</code>. Retrying the weak model three times is not savings.</li>
+    <li><strong>Pin private context to local.</strong> Personal notes, credentials, and unpublished files stay off the hosted API.</li>
   </ol>
 
-  <p>Skip a long chain. Two fallbacks are enough for a personal gateway. A five-model list hides a bad primary and spends the attempt budget on models you would not trust. The <a href="/blog/openclaw-multi-model-ai/">multi-model setup</a> is about roles, not logos.</p>
+  <h3>The Cheapest LLM API for OpenClaw</h3>
 
-  <p>Run <code>openclaw models fallbacks list</code>, then send one prompt that must use a tool while the primary is stopped. A greeting does not prove failover. If you pinned the fallback with <code>/model</code> during the test, run <code>/model default</code> so the next turn returns to the configured primary.</p>
+  <p>The cheapest LLM API for OpenClaw is usually this split, not one bargain id. Log the alias, the upstream model, token count, and retries. Move a route only when that log shows waste. Do not remap because a new model launched this week.</p>
 
-  <p>Pair a strong primary with a cheaper fallback only for outages, not for every cron run. The <a href="/blog/cheapest-llm-for-openclaw/">cheapest LLM for OpenClaw</a> is a cost choice. An OpenClaw fallback model is an availability choice. They can be the same model. They usually should not be.</p>
+  <p>Compare local and hosted cost on the <a href="/blog/cheapest-llm-for-openclaw/">cheapest LLM</a> page, and see the rest of the bill in <a href="/blog/openclaw-cost-per-month/">OpenClaw cost per month</a>. A morning summary should not use the coding model. Set that in <a href="/blog/openclaw-cron-jobs/">cron config</a>, or let the alias do it.</p>
+
+  <h2 id="open-source">Open Source LLM Router or a Hosted Gateway</h2>
+
+  <p>You can run the router or rent one. An open source LLM router such as LiteLLM can sit on the same VPS as OpenClaw. You hold the vendor keys, map aliases, and keep prompts off a third-party log. You also own updates and the log disk. If the proxy shares the OpenClaw server, do not publish its port. Keep it on localhost.</p>
+
+  <p>A hosted LLM gateway such as OpenRouter is one key and a catalog. Setup is shorter. You add another company, often a markup, and a privacy policy you should read. That is fine while you compare models. It is a weak fit if you self-host so prompts stay on your hardware. A <a href="/blog/self-hosted-llm/">self-hosted LLM</a> or <a href="/blog/private-llm/">private LLM</a> loses the point if every prompt is copied elsewhere.</p>
+
+  <p>Run it yourself when notes are private. Rent it while you are still comparing models. Either way, OpenClaw should see a stable alias in and a real model out. On a new box, use the <a href="/blog/self-hosted-ai-vps/">self-hosted AI VPS</a> setup before you add the gateway.</p>
+
+  <h2 id="skip">When You Should Skip the Gateway</h2>
+
+  <p>Skip the extra process if all of these are true:</p>
+
+  <ul>
+    <li>One person uses the assistant.</li>
+    <li>One provider key is enough, plus a local fallback you already configured in OpenClaw.</li>
+    <li>The monthly model bill is small enough that a routing bug would cost more time than it saves.</li>
+    <li>You do not have a second app that needs the same routes.</li>
+  </ul>
+
+  <p>Set primary and fallbacks in OpenClaw and move on. An unchecked gateway fails quietly: the assistant looks down, the vendor is fine, and the bug is a proxy you forgot. Add the LLM gateway when a real constraint shows up. Until then, a clear model config beats a router with no rules.</p>
 
   <div class="cta-box">
     <div class="cta-label">// get started</div>
-    <h3>Keep a Second Model Ready</h3>
-    <p>Install OpenClaw, set a primary, and add one fallback on a different provider before the first outage.</p>
+    <h3>Set a Model Before You Add a Proxy</h3>
+    <p>Install OpenClaw, point primary at a model you trust, and add one fallback. Put a gateway in front only after that default is boring and reliable.</p>
     <a href="/#install" class="cta-button">Install OpenClaw Free</a>
   </div>
 
