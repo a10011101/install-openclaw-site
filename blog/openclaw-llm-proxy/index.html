@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>LLM Gateway Setup: Point OpenClaw at a LiteLLM Proxy | install-openclaw.net</title>
+  
+  <script async src="https://www.googletagmanager.com/gtag/js?id=G-RKCCVN536P"></script>
+  <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','G-RKCCVN536P');</script>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Fira+Code:wght@400;500;600&display=swap" rel="stylesheet"/>
+  <link rel="canonical" href="https://install-openclaw.net/blog/openclaw-llm-proxy/"/>
+  <link rel="stylesheet" href="/assets/style.css"/>
+  <meta property="og:title" content="LLM Gateway Setup: Point OpenClaw at a LiteLLM Proxy"/>
+  
+  <meta property="og:type" content="article"/>
+  <meta property="og:url" content="https://install-openclaw.net/blog/openclaw-llm-proxy/"/>
+  
+  <style>
+    nav:not(.toc){position:sticky;top:0;left:0;right:0;height:64px;background:#fff;border-bottom:3px solid #d9d4c7;display:flex;align-items:center;justify-content:space-between;padding:0 2rem;z-index:100;}
+    nav.toc{position:static;top:auto;left:auto;right:auto;height:auto;display:block;background:#fff;border:1px solid #e0ddd4;border-left:3px solid #b5006a;padding:16px 20px;margin:8px 0 28px;z-index:1;}
+    nav.toc ol{margin:8px 0 0 18px;}
+    nav.toc li{margin:4px 0;color:#6b6560;}
+    nav.toc a{color:#b5006a;text-decoration:none;}
+    .toc-label{font-family:'Fira Code',monospace;font-size:0.75rem;color:#b5006a;}
+    .cta-box{background:#fff;border:1px solid #e0ddd4;border-left:3px solid #b5006a;padding:24px;margin:36px 0 8px;}
+    .cta-label{font-family:'Fira Code',monospace;font-size:0.78rem;color:#b5006a;margin-bottom:8px;}
+    .cta-box h3{font-size:1.15rem;margin-bottom:8px;}
+    .cta-button{display:inline-block;margin-top:12px;background:#b5006a;color:#fff;text-decoration:none;font-weight:700;padding:10px 16px;}
+    .article-body ol{margin:0 0 18px 20px;}
+    .article-body ol li{color:#6b6560;font-size:1rem;line-height:1.8;margin-bottom:6px;}
+    .article-body pre{background:#fff;border:1px solid #e0ddd4;padding:16px;overflow-x:auto;margin:0 0 18px;font-family:'Fira Code',monospace;font-size:0.82rem;line-height:1.55;}
+  </style>
+</head>
+<body>
+<nav>
+  <a class="nav-logo" href="/">
+    <span class="logo-text"><span class="get">Get</span><span class="micro">Micro</span><span class="services">Services</span></span>
+    <span class="tagline">// done-for-you automation agency</span>
+  </a>
+  <ul class="nav-links">
+    <li><a href="/">Home</a></li>
+    <li><a href="/blog/">Blog</a></li>
+    <li><a href="/#install" class="nav-cta">Install OpenClaw</a></li>
+  </ul>
+</nav>
+
+<div class="article-header">
+  <a class="back-link" href="/blog/">Back to Blog</a>
+  <div class="post-tag">// llm gateway</div>
+  <div class="post-meta">2026-12-04 · 9 min read</div>
+  <h1>LLM Gateway Setup: Point OpenClaw at a LiteLLM Proxy</h1>
+  <p class="lead">An LLM gateway gives OpenClaw one OpenAI-compatible URL. The LiteLLM proxy holds the vendor keys, and the assistant only has to remember an alias.</p>
+</div>
+
+<div class="article-body">
+
+  <p>An <strong>LLM gateway</strong> is a small server between <a href="/blog/what-is-openclaw/">OpenClaw</a> and the model vendors. OpenClaw sends one chat request. The gateway translates it, calls the real model, and returns a normal reply. You keep a single base URL. The gateway holds the vendor keys.</p>
+
+  <p>This page is the setup. Routing policy (cheap heartbeats, a stronger model for coding, a local last resort) lives in the <a href="/blog/llm-router-openclaw/">LLM gateway routing guide</a>. Install the proxy here, then apply those rules once the endpoint answers.</p>
+
+  <p>OpenClaw already speaks <code>provider/model</code>. A gateway does not replace that string. It becomes one more provider, with model ids that are aliases you control. Memory, skills, and chat channels stay put when the upstream model changes.</p>
+
+  <nav class="toc">
+    <div class="toc-label">// contents</div>
+    <ol>
+      <li><a href="#what-changes">What an LLM Gateway Changes</a></li>
+      <li><a href="#litellm">LiteLLM Proxy as the OpenClaw LLM Proxy</a></li>
+      <li><a href="#openai-compatible">An OpenAI Compatible Proxy OpenClaw Can Call</a></li>
+      <li><a href="#vps">LLM Proxy Server on the Same VPS</a></li>
+      <li><a href="#aliases">AI Model Proxy Aliases and Keys</a></li>
+      <li><a href="#skip">When to Skip the Extra Hop</a></li>
+    </ol>
+  </nav>
+
+  <h2 id="what-changes">What an LLM Gateway Changes</h2>
+
+  <p>Without a gateway, every provider is a separate key, a separate base URL, and a separate failure mode. That is fine for one model. It gets messy when you also want:</p>
+
+  <ul>
+    <li>One alias, such as <code>fast-chat</code>, that you can retarget next month without editing every cron job.</li>
+    <li>A spend log that shows which OpenClaw job called which upstream model.</li>
+    <li>A place to retry a rate limit before OpenClaw marks the whole provider down.</li>
+    <li>One OpenAI-compatible URL that other local scripts can share with the assistant.</li>
+  </ul>
+
+  <p>The gateway does not make a weak model smarter. It only moves the switch. If <code>fast-chat</code> is a small model, heartbeats stay cheap. Point that same alias at a frontier model and the bill jumps, with no warning inside the chat. Read the gateway log after the first day. The <a href="/blog/cheapest-llm-for-openclaw/">cheapest LLM for OpenClaw</a> is still a model choice. The gateway only makes that choice easier to change.</p>
+
+  <h2 id="litellm">LiteLLM Proxy as the OpenClaw LLM Proxy</h2>
+
+  <p>A <strong>LiteLLM proxy</strong> is the practical open source choice for this job. It exposes <code>/v1/chat/completions</code> and maps a public model name to an upstream model. That public name is what OpenClaw will call. The upstream name stays inside the proxy config.</p>
+
+  <p>A minimal <code>config.yaml</code> with two aliases:</p>
+
+  <pre><code>model_list:
+  - model_name: fast-chat
+    litellm_params:
+      model: gpt-4o-mini
+      api_key: os.environ/OPENAI_API_KEY
+  - model_name: strong-chat
+    litellm_params:
+      model: anthropic/claude-sonnet-4-6
+      api_key: os.environ/ANTHROPIC_API_KEY
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY</code></pre>
+
+  <p>Start it on the same machine as OpenClaw, bound to localhost only:</p>
+
+  <pre><code>litellm --config /opt/litellm/config.yaml --host 127.0.0.1 --port 4000</code></pre>
+
+  <p>Confirm the process before you touch OpenClaw:</p>
+
+  <pre><code>curl -s http://127.0.0.1:4000/v1/models \
+  -H "Authorization: Bearer $LITELLM_MASTER_KEY"</code></pre>
+
+  <p>You should see <code>fast-chat</code> and <code>strong-chat</code>. If the list is empty, the proxy is up but <code>model_list</code> did not load. Fix that before you change the assistant. A live proxy with no models looks like a hung request later, and you will waste time on the OpenClaw side.</p>
+
+  <h2 id="openai-compatible">An OpenAI Compatible Proxy OpenClaw Can Call</h2>
+
+  <p>OpenClaw treats a custom base URL as an <strong>OpenAI compatible proxy</strong>. For LiteLLM, set <code>api</code> to <code>openai-completions</code>. The model id is the alias, not the upstream name, and it does not include the provider prefix. If you omit <code>api</code> on a custom provider that has a <code>baseUrl</code>, OpenClaw defaults to completions, which is what this proxy speaks.</p>
+
+  <pre><code>{
+  agents: {
+    defaults: {
+      model: {
+        primary: "litellm/fast-chat",
+        fallbacks: ["litellm/strong-chat"]
+      }
+    }
+  },
+  models: {
+    mode: "merge",
+    providers: {
+      litellm: {
+        baseUrl: "http://127.0.0.1:4000/v1",
+        apiKey: "YOUR_LITELLM_MASTER_KEY",
+        api: "openai-completions",
+        timeoutSeconds: 120,
+        models: [
+          {
+            id: "fast-chat",
+            name: "Fast chat via gateway",
+            reasoning: false,
+            input: ["text"],
+            cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+            contextWindow: 128000,
+            maxTokens: 8192
+          }
+        ]
+      }
+    }
+  }
+}</code></pre>
+
+  <p>Keep <code>models.mode</code> on <code>merge</code> so Anthropic, OpenAI, and <a href="/blog/ollama-llm/">Ollama</a> stay in the catalog. Do not set <code>replace</code> unless you mean to hide them. Add a second <code>models</code> entry for <code>strong-chat</code> with the same shape if that alias should appear in the picker.</p>
+
+  <p>The <code>apiKey</code> here is the proxy master key, not the vendor key. Vendor keys stay in the LiteLLM environment. On a loopback URL, OpenClaw accepts a non-secret local marker, but a real master key is safer so a stray process on the box cannot call the proxy for free.</p>
+
+  <p>Restart after the edit. Send one short turn and read the LiteLLM log. The line should name <code>fast-chat</code> and the upstream model. If OpenClaw says the model is not allowed, <code>models[].id</code> does not match the string after the slash in <code>primary</code>. The provider id and the model id are separate fields. See the <a href="/blog/openclaw-llm-model/">OpenClaw model config</a> notes if the ref itself is the problem.</p>
+
+  <h2 id="vps">LLM Proxy Server on the Same VPS</h2>
+
+  <p>Run the <strong>LLM proxy server</strong> on the OpenClaw VPS and do not publish port 4000. A public proxy with a weak key is an open bill. Bind <code>127.0.0.1</code> and let only OpenClaw reach it. If the assistant itself is on another machine, use a private network or a tunnel, not an open port on the public internet.</p>
+
+  <p>Give the proxy its own systemd unit so it returns after a reboot. If OpenClaw starts first and the proxy is still down, the first morning heartbeat fails and may fall through to a fallback you did not expect. <code>Restart=on-failure</code> is enough. Do not restart a crash loop that reprints a bad config every second.</p>
+
+  <p>Disk matters more than people expect. Proxy logs grow when request bodies are stored. Keep the model id, latency, and token counts. You do not need full prompts on a small VPS when those prompts include private notes. Rotate the log. Cost fields in the OpenClaw model entry can stay at zero. The real price is the vendor invoice and the LiteLLM spend log. A zero in OpenClaw does not mean the call was free.</p>
+
+  <p>The same box still needs room for OpenClaw itself. A 1 GB VPS that already swaps will feel worse once the proxy and a local model compete for RAM. If you also want a <a href="/blog/openclaw-local-llm/">local LLM</a> behind one alias, put the weights on a machine that can hold them, and keep the proxy as the only thing OpenClaw dials.</p>
+
+  <h2 id="aliases">AI Model Proxy Aliases and Keys</h2>
+
+  <p>An <strong>AI model proxy</strong> pays off when the alias is stable and the upstream is allowed to change. Start with two names, not ten. <code>fast-chat</code> covers heartbeats, classification, and short replies. <code>strong-chat</code> covers coding and multi-step work. Add a local alias, pointed at Ollama, only after a real tool call succeeds. A model that answers "pong" can still fail an agent turn.</p>
+
+  <p>Store keys in an env file the proxy reads, not in a config you commit. OpenClaw should only know the master key. Rotate that key if it lands in a chat log or a screenshot. When you change an upstream model, edit <code>config.yaml</code> and reload LiteLLM. OpenClaw keeps calling <code>litellm/fast-chat</code>. Sessions pinned to that ref do not need a new model string. Sessions pinned to a direct vendor ref, such as <code>anthropic/claude-sonnet-4-6</code>, ignore the proxy until you switch them.</p>
+
+  <p>If a call hangs, check three things in order. Is the proxy listening on port 4000? Does <code>/v1/models</code> list the alias? Did the upstream return a rate limit? The <a href="/blog/openclaw-llm-timeout/">timeout notes</a> cover the assistant side. Do not raise <code>timeoutSeconds</code> until the proxy log shows a slow upstream rather than a dead process. A longer timeout on a down proxy only makes the failure quieter.</p>
+
+  <h2 id="skip">When to Skip the Extra Hop</h2>
+
+  <p>Skip the LLM gateway if you have one provider, one quality bar, and one bill. Set primary, add one fallback on a different vendor, and stop. A proxy is another process that can fail, and then your own box blocks the assistant. <a href="/blog/openclaw-multi-model-ai/">Multi-model OpenClaw</a> can already point one session at a different engine without a proxy in the middle.</p>
+
+  <p>Add the proxy when at least one of these is true:</p>
+
+  <ul>
+    <li>Two or more apps should share the same model aliases.</li>
+    <li>You change upstream models often and do not want to edit OpenClaw each time.</li>
+    <li>You want one spend log across heartbeats, cron jobs, and manual chats.</li>
+    <li>A privacy rule says some aliases must stay on a local model while others may leave the machine.</li>
+  </ul>
+
+  <p>If you only wanted a cheaper default, start with a small hosted model or a local one, and come back when the routing is the problem. The proxy is a switchboard, not a discount.</p>
+
+  <div class="cta-box">
+    <div class="cta-label">// get started</div>
+    <h3>Put OpenClaw and the Proxy on a VPS You Control</h3>
+    <p>Install OpenClaw first. Then bind a LiteLLM proxy to localhost and point one provider at it. One URL in the assistant. Many models behind it.</p>
+    <a href="/#install" class="cta-button">Install OpenClaw Free</a>
+  </div>
+
+</div>
+
+<footer>
+  <a class="footer-logo" href="/">Get<span>Micro</span>Services</a>
+  <p>2026 GetMicroservices. All rights reserved.</p>
+  <div class="footer-links">
+    <a href="/blog/">Blog</a>
+    <a href="/privacy-policy.html">Privacy</a>
+    <a href="/terms-of-service.html">Terms</a>
+    <a href="https://getmicroservices.com" target="_blank" rel="noopener">GetMicroservices.com</a>
+  </div>
+</footer>
+
+<script src="/lead-magnets/inline-lead-magnet.js" defer></script>
+</body>
+</html>

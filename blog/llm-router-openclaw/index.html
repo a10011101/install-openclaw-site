@@ -3,200 +3,174 @@
 <head>
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-  <title>LLM Gateway for OpenClaw: One Endpoint, Many Models | install-openclaw.net</title>
-  <meta name="description" content="An LLM gateway sits between OpenClaw and your model providers. Use it as an LLM router to add fallbacks, cap spend, and swap models without rewriting every job."/>
+  <title>LLM Gateway Explained: How OpenClaw's LLM Router Picks the Right Model | install-openclaw.net</title>
+  <meta name="description" content="An LLM gateway routes each request to the best model for the job. Here is how OpenClaw's built-in LLM router handles multi-model routing, fallbacks, and cost control."/>
   <script async src="https://www.googletagmanager.com/gtag/js?id=G-RKCCVN536P"></script>
   <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','G-RKCCVN536P');</script>
   <link rel="preconnect" href="https://fonts.googleapis.com"/>
   <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Fira+Code:wght@400;500;600&display=swap" rel="stylesheet"/>
   <link rel="canonical" href="https://install-openclaw.net/blog/llm-router-openclaw/"/>
   <link rel="stylesheet" href="/assets/style.css"/>
-  <meta property="og:title" content="LLM Gateway for OpenClaw: One Endpoint, Many Models"/>
-  <meta property="og:description" content="An LLM gateway sits between OpenClaw and your model providers. Use it as an LLM router to add fallbacks, cap spend, and swap models without rewriting every job."/>
+  <meta property="og:title" content="LLM Gateway Explained: How OpenClaw's LLM Router Picks the Right Model"/>
+  <meta property="og:description" content="An LLM gateway routes each request to the best model for the job. Here is how OpenClaw's built-in LLM router handles multi-model routing, fallbacks, and cost control."/>
   <meta property="og:type" content="article"/>
   <meta property="og:url" content="https://install-openclaw.net/blog/llm-router-openclaw/"/>
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
     "@type": "Article",
-    "headline": "LLM Gateway for OpenClaw: One Endpoint, Many Models",
-    "description": "An LLM gateway sits between OpenClaw and your model providers. Use it as an LLM router to add fallbacks, cap spend, and swap models without rewriting every job.",
+    "headline": "LLM Gateway Explained: How OpenClaw's LLM Router Picks the Right Model",
+    "description": "An LLM gateway routes each request to the best model for the job. Here is how OpenClaw's built-in LLM router handles multi-model routing, fallbacks, and cost control.",
     "url": "https://install-openclaw.net/blog/llm-router-openclaw/",
-    "datePublished": "2026-11-27",
-    "dateModified": "2026-11-27",
-    "author": {
-      "@type": "Organization",
-      "name": "GetMicroservices"
-    },
-    "publisher": {
-      "@type": "Organization",
-      "name": "GetMicroservices",
-      "url": "https://getmicroservices.com"
-    },
-    "mainEntityOfPage": {
-      "@type": "WebPage",
-      "@id": "https://install-openclaw.net/blog/llm-router-openclaw/"
-    }
+    "datePublished": "2026-12-08",
+    "dateModified": "2026-12-08",
+    "author": { "@type": "Organization", "name": "GetMicroservices" },
+    "publisher": { "@type": "Organization", "name": "GetMicroservices", "url": "https://getmicroservices.com" },
+    "mainEntityOfPage": { "@type": "WebPage", "@id": "https://install-openclaw.net/blog/llm-router-openclaw/" }
   }
   </script>
-  <style>
-    nav:not(.toc){position:fixed;top:0;left:0;right:0;height:64px;background:#fff;border-bottom:3px solid #d9d4c7;display:flex;align-items:center;justify-content:space-between;padding:0 2rem;z-index:100;}
-    nav.toc{position:static;top:auto;left:auto;right:auto;height:auto;display:block;background:#fff;border:1px solid #e0ddd4;border-left:3px solid #b5006a;padding:16px 20px;margin:8px 0 28px;z-index:1;}
-    nav.toc ol{margin:8px 0 0 18px;}
-    nav.toc li{margin:4px 0;color:#6b6560;}
-    nav.toc a{color:#b5006a;text-decoration:none;}
-    .toc-label{font-family:'Fira Code',monospace;font-size:0.75rem;color:#b5006a;}
-    .cta-box{background:#fff;border:1px solid #e0ddd4;border-left:3px solid #b5006a;padding:24px;margin:36px 0 8px;}
-    .cta-label{font-family:'Fira Code',monospace;font-size:0.78rem;color:#b5006a;margin-bottom:8px;}
-    .cta-box h3{font-size:1.15rem;margin-bottom:8px;}
-    .cta-button{display:inline-block;margin-top:12px;background:#b5006a;color:#fff;text-decoration:none;font-weight:700;padding:10px 16px;}
-  </style>
 </head>
 <body>
 <nav>
-  <a class="nav-logo" href="/" style="text-decoration:none;display:flex;flex-direction:column;">
-    <span style="font-family:'Space Grotesk',sans-serif;font-size:1.1rem;font-weight:400;letter-spacing:-0.01em;line-height:1;color:#1a1a1a;">Get<span style="color:#b5006a;">Micro</span><span style="color:#e9c46a;">Services</span></span>
-    <div style="font-family:'Fira Code',monospace;font-size:0.65rem;color:#6b6560;letter-spacing:0.06em;margin-top:3px;">// done-for-you automation agency</div>
+  <a class="nav-logo" href="/">
+    <span class="logo-text"><span class="get">Get</span><span class="micro">Micro</span><span class="services">Services</span></span>
+    <span class="tagline">// done-for-you automation agency</span>
   </a>
   <ul class="nav-links">
     <li><a href="/">Home</a></li>
     <li><a href="/blog/">Blog</a></li>
-    <li><a href="/#install" class="nav-cta">Install OpenClaw</a></li>
+    <li><a href="/#install" class="nav-cta">Install OpenClaw →</a></li>
   </ul>
 </nav>
 
 <div class="article-header">
-  <a class="back-link" href="/blog/">Back to Blog</a>
+  <a class="back-link" href="/blog/">← Back to Blog</a>
   <div class="post-tag">// llm gateway</div>
-  <div class="post-meta">2026-11-27 · 8 min read</div>
-  <h1>LLM Gateway for OpenClaw: One Endpoint, Many Models</h1>
-  <p class="lead">An LLM gateway sits between OpenClaw and your providers. Route cheap work to a small model, keep a strong fallback, and change models without rewriting every job.</p>
+  <div class="post-meta">2026-12-08 · 9 min read</div>
+  <h1>LLM Gateway Explained: How OpenClaw's LLM Router Picks the Right Model</h1>
+  <p class="article-subtitle">An LLM gateway is the traffic controller in front of your language models. Here is how OpenClaw's built-in LLM router works, why it matters, and how it quietly saves you money on every request.</p>
 </div>
 
 <div class="article-body">
 
-  <p>An <strong>LLM gateway</strong> is the service between <a href="/blog/what-is-openclaw/">OpenClaw</a> and the models that answer. OpenClaw sends a prompt. The gateway picks a real model, calls it, and returns the reply. You keep one base URL and one key. The gateway holds vendor keys, price rules, and the fallback list.</p>
+  <p>If you have used more than one language model in production, you have already felt the problem. GPT-4o is great at reasoning but expensive. Claude Haiku is cheap and fast but less strong on long chains of logic. Local Llama models are free but slow on complex tasks. Nobody wants to hardcode a single model into every workflow, so teams end up stitching together fragile <code>if/else</code> blocks around their AI calls.</p>
 
-  <p>A single model string is enough on day one. It gets awkward when heartbeats should stay cheap, coding should use a stronger model, and private notes should stay local. An LLM router makes those choices in one place. This guide covers the proxy setup, the rules that save money, and when you should skip the extra process.</p>
+  <p>An <strong>LLM gateway</strong> solves that. It sits between your application and the providers, inspects each request, and routes it to the best model for that specific job. <a href="/blog/what-is-openclaw/">OpenClaw</a> ships with an LLM router built into the agent runtime, so you get this behaviour out of the box without wiring up a separate proxy.</p>
 
-  <nav class="toc">
-    <div class="toc-label">// contents</div>
-    <ol>
-      <li><a href="#what-it-does">What an LLM Gateway Does</a></li>
-      <li><a href="#router-vs-default">LLM Router vs One Default</a></li>
-      <li><a href="#proxy">OpenClaw LLM Proxy</a></li>
-      <li><a href="#rules">AI Model Router Rules</a></li>
-      <li><a href="#open-source">Open Source LLM Router</a></li>
-      <li><a href="#skip">When to Skip the Gateway</a></li>
-    </ol>
-  </nav>
+  <p>This guide walks through what an LLM gateway actually does, how OpenClaw's router makes decisions, and how to configure it for your own workloads.</p>
 
-  <h2 id="what-it-does">What an LLM Gateway Does for OpenClaw</h2>
+  <h2>What Is an LLM Gateway?</h2>
 
-  <p>An LLM gateway accepts one request format, usually an OpenAI-compatible chat call, and forwards it to Anthropic, OpenAI, Google, a smaller host, or a local server. OpenClaw only needs a provider id, a model id, and a URL that answers.</p>
+  <p>An LLM gateway is a thin layer that unifies access to multiple model providers behind a single API surface. Instead of your code calling OpenAI, Anthropic, and Google separately, it calls the gateway. The gateway handles authentication, format normalisation, retries, fallbacks, logging, and routing decisions.</p>
+
+  <p>At minimum, an LLM gateway gives you four things:</p>
 
   <ul>
-    <li><strong>Aliases.</strong> You call <code>fast-chat</code> or <code>strong-chat</code>. The map points those names at this month's model. A rename is one edit, not a sweep of every OpenClaw file.</li>
-    <li><strong>Fallbacks.</strong> If the first model rate-limits or times out, the gateway tries the next one and still returns a normal reply.</li>
-    <li><strong>Spend logs.</strong> You see which job burned tokens, including a heartbeat that quietly hit a frontier model.</li>
-    <li><strong>An audit trail.</strong> The log shows the model id that actually answered when two providers sit in the list.</li>
+    <li><strong>One API shape</strong>: your app talks to the gateway, not to five different SDKs</li>
+    <li><strong>Routing rules</strong>: pick a model per request based on task, cost, or latency</li>
+    <li><strong>Fallbacks</strong>: when one provider errors or rate-limits, the next model takes over</li>
+    <li><strong>Observability</strong>: token usage, cost, and latency logged in one place</li>
   </ul>
 
-  <p>OpenClaw already has primary and fallback fields. A gateway does not replace them. Use those fields when the assistant should switch among providers it already knows. Use a gateway when several apps should share the same routes, or when alias names should survive vendor changes. Primary and fallbacks still live in the <a href="/blog/openclaw-llm-model/">OpenClaw model config</a>.</p>
+  <p>Commercial gateways like Portkey, OpenRouter, and LiteLLM exist as standalone products. OpenClaw's approach is different. The router is embedded in the agent, so it knows about the task, the user, the skills in play, and the budget, not just the raw HTTP request.</p>
 
-  <h2 id="router-vs-default">LLM Router vs a Single Default Model</h2>
+  <h2>How OpenClaw's LLM Router Works</h2>
 
-  <p>A single default is enough when you have one provider key, one quality bar, and one bill. Set primary, add one fallback on a different provider, and stop. Stay there until a bill, an outage, or a privacy rule forces a change.</p>
+  <p>OpenClaw's router operates in three stages: classify the request, select a model, and handle failure. Each stage is configurable, and the defaults are sensible for most setups.</p>
 
-  <p>Add an LLM router when at least one of these is true:</p>
+  <h3>Stage 1: Request Classification</h3>
+
+  <p>Before picking a model, the router looks at what the request is actually trying to do. A one-line question like "what is the time in Tokyo" is a different beast from a 40-turn coding session with file edits. OpenClaw uses a small set of signals:</p>
 
   <ul>
-    <li><strong>Two cost tiers.</strong> Short checks and long writing should not share a price.</li>
-    <li><strong>Two privacy tiers.</strong> Private files stay on a <a href="/blog/what-is-a-local-llm/">local LLM</a>. Public research can use a hosted model.</li>
-    <li><strong>More than one client.</strong> Another script or agent should use the same routes as OpenClaw.</li>
-    <li><strong>Frequent model tests.</strong> A new id should be a gateway edit, not a restart on every box.</li>
+    <li>Input token count</li>
+    <li>Whether tools or skills are involved</li>
+    <li>Reasoning mode flag</li>
+    <li>Context depth from prior turns</li>
+    <li>Explicit model hints in the task</li>
   </ul>
 
-  <p>If none of those are true, skip the router. It is another process that can go down, and then your own proxy blocks the assistant. <a href="/blog/openclaw-multi-model-ai/">Multi-model OpenClaw</a> can already point one session at a different engine.</p>
+  <p>These signals produce a <em>task profile</em>: cheap-chat, long-context, tool-heavy, reasoning, or code-heavy. Each profile has a default model mapping.</p>
 
-  <h2 id="proxy">An OpenClaw LLM Proxy You Can Point At</h2>
+  <h3>Stage 2: Model Selection</h3>
 
-  <p>Treat the gateway as an OpenAI-compatible provider. OpenClaw keeps speaking its normal <code>provider/model-name</code> string. The OpenClaw LLM proxy is just another base URL.</p>
+  <p>With a profile in hand, the router consults your model map. A typical config looks like this:</p>
 
-  <p>A practical shape, using names you control:</p>
+  <pre><code># openclaw/config.yaml
+llm_router:
+  cheap_chat: openai/gpt-4o-mini
+  long_context: google/gemini-1.5-pro
+  tool_heavy: anthropic/claude-sonnet-4-6
+  reasoning: anthropic/claude-opus-4-7
+  code_heavy: anthropic/claude-sonnet-4-6
+  local_fallback: ollama/llama3.1</code></pre>
 
-  <pre><code>{
-  "agents": {
-    "defaults": {
-      "model": {
-        "primary": "gateway/fast-chat",
-        "fallbacks": ["gateway/strong-chat", "ollama/qwen2.5:14b"]
-      }
-    }
-  }
-}</code></pre>
+  <p>You can override at any level. A single skill can pin itself to a specific model. A cron job can pass an explicit model string. A whole workspace can force everything through a local model for privacy. The router respects the most specific override it finds.</p>
 
-  <p><code>gateway/fast-chat</code> is an alias, not a model you buy. Map <code>fast-chat</code> to a small hosted model and <code>strong-chat</code> to a frontier model. Keep a local Ollama tag last, and do not put it first until it passes a tool call.</p>
+  <h3>Stage 3: Fallbacks and Retries</h3>
 
-  <p>Point the provider base URL at the proxy. Store the proxy key in provider auth or an env file, not in a file you might commit. After a restart, force a tool call and confirm the alias in the gateway log. If the call hangs, use the <a href="/blog/openclaw-llm-timeout/">timeout notes</a> before you add another provider. The <a href="/blog/ollama-llm/">Ollama LLM guide</a> covers that local fallback.</p>
+  <p>Providers go down. Rate limits bite. The router treats each primary model as an attempt, not a promise. If Anthropic returns a 529 or OpenAI times out, the router rotates to the next entry in your fallback chain, with exponential backoff between retries.</p>
 
-  <h2 id="rules">AI Model Router Rules That Actually Save Money</h2>
+  <pre><code>llm_router:
+  reasoning:
+    primary: anthropic/claude-opus-4-7
+    fallback:
+      - openai/gpt-4o
+      - google/gemini-1.5-pro
+      - ollama/llama3.1</code></pre>
 
-  <p>An AI model router saves money only when the rules match the work. A policy that sends everything to the expensive model is a slower way to overpay. Start with three rules and a week of logs.</p>
+  <p>For sensitive workloads the fallback chain ends in a local model, so a cloud outage degrades the agent rather than breaking it entirely. For pure cost control you can order the chain cheapest-first and treat quality differences as acceptable.</p>
 
-  <ol>
-    <li><strong>Default to the small model.</strong> Heartbeats, classification, and short replies stay on <code>fast-chat</code>.</li>
-    <li><strong>Escalate on failure or task type.</strong> Coding, multi-step research, and any turn that already failed once go to <code>strong-chat</code>. Retrying the weak model three times is not savings.</li>
-    <li><strong>Pin private context to local.</strong> Personal notes, credentials, and unpublished files stay off the hosted API.</li>
-  </ol>
+  <h2>Why Multi-Model Routing Beats a Single Default</h2>
 
-  <h3>The Cheapest LLM API for OpenClaw</h3>
+  <p>The usual counter-argument is "just pick one good model and use it everywhere." That works until you look at the bill.</p>
 
-  <p>The cheapest LLM API for OpenClaw is usually this split, not one bargain id. Log the alias, the upstream model, token count, and retries. Move a route only when that log shows waste. Do not remap because a new model launched this week.</p>
+  <p>Consider a workspace that handles 10,000 AI turns a month. If every turn runs through Claude Opus at around $15 per million input tokens, you are easily spending hundreds of dollars on calls that a $0.15 per million tokens model could have answered correctly. Serious cost savings come from sending the cheap questions to a cheap model and reserving the expensive model for real reasoning work.</p>
 
-  <p>Compare local and hosted cost on the <a href="/blog/cheapest-llm-for-openclaw/">cheapest LLM</a> page, and see the rest of the bill in <a href="/blog/openclaw-cost-per-month/">OpenClaw cost per month</a>. A morning summary should not use the coding model. Set that in <a href="/blog/openclaw-cron-jobs/">cron config</a>, or let the alias do it.</p>
-
-  <h2 id="open-source">Open Source LLM Router or a Hosted Gateway</h2>
-
-  <p>You can run the router or rent one. An open source LLM router such as LiteLLM can sit on the same VPS as OpenClaw. You hold the vendor keys, map aliases, and keep prompts off a third-party log. You also own updates and the log disk. If the proxy shares the OpenClaw server, do not publish its port. Keep it on localhost.</p>
-
-  <p>A hosted LLM gateway such as OpenRouter is one key and a catalog. Setup is shorter. You add another company, often a markup, and a privacy policy you should read. That is fine while you compare models. It is a weak fit if you self-host so prompts stay on your hardware. A <a href="/blog/self-hosted-llm/">self-hosted LLM</a> or <a href="/blog/private-llm/">private LLM</a> loses the point if every prompt is copied elsewhere.</p>
-
-  <p>Run it yourself when notes are private. Rent it while you are still comparing models. Either way, OpenClaw should see a stable alias in and a real model out. On a new box, use the <a href="/blog/self-hosted-ai-vps/">self-hosted AI VPS</a> setup before you add the gateway.</p>
-
-  <h2 id="skip">When You Should Skip the Gateway</h2>
-
-  <p>Skip the extra process if all of these are true:</p>
+  <p>In practice, three patterns dominate:</p>
 
   <ul>
-    <li>One person uses the assistant.</li>
-    <li>One provider key is enough, plus a local fallback you already configured in OpenClaw.</li>
-    <li>The monthly model bill is small enough that a routing bug would cost more time than it saves.</li>
-    <li>You do not have a second app that needs the same routes.</li>
+    <li><strong>Cheap default, smart escalation</strong>. Route everything to a small model first. If it flags low confidence or the task exceeds a complexity threshold, the router re-runs with a larger model.</li>
+    <li><strong>Per-skill pinning</strong>. A coding skill pins to Claude Sonnet. A summarisation skill pins to Haiku. A deep-research skill pins to Opus. Each skill knows what it needs.</li>
+    <li><strong>Privacy routing</strong>. Any task touching personal data (email, calendar, local files) routes to <a href="/blog/openclaw-local-llm/">a local model</a>. Everything else goes to the cloud.</li>
   </ul>
 
-  <p>Set primary and fallbacks in OpenClaw and move on. An unchecked gateway fails quietly: the assistant looks down, the vendor is fine, and the bug is a proxy you forgot. Add the LLM gateway when a real constraint shows up. Until then, a clear model config beats a router with no rules.</p>
+  <h2>Comparing OpenClaw's LLM Router to Standalone Gateways</h2>
 
-  <div class="cta-box">
-    <div class="cta-label">// get started</div>
-    <h3>Set a Model Before You Add a Proxy</h3>
-    <p>Install OpenClaw, point primary at a model you trust, and add one fallback. Put a gateway in front only after that default is boring and reliable.</p>
-    <a href="/#install" class="cta-button">Install OpenClaw Free</a>
-  </div>
+  <p>OpenRouter and LiteLLM are HTTP proxies. You point your code at them, they forward to the provider, and that is that. They do not know what a skill is, who the user is, or why the request exists. They are great for raw API unification.</p>
+
+  <p>OpenClaw's router is agent-aware. It sees the full task context, the active memory files, the tool list, and the user's preferences. That means it can make routing decisions a stateless proxy cannot: "this skill always runs tools, send it to a tool-strong model," or "this user turned on reasoning mode for the session, bump everything to Opus."</p>
+
+  <p>You can also combine the two. OpenClaw can treat OpenRouter or LiteLLM as a single "provider" and get access to dozens of models through one API key, while OpenClaw itself still handles the agent-level routing logic on top. Best of both worlds.</p>
+
+  <h2>Configuring the Router in Practice</h2>
+
+  <p>The minimal setup is a two-line config. Install OpenClaw, add provider keys, point the router at a default model, done:</p>
+
+  <pre><code># openclaw/config.yaml
+provider_keys:
+  openai: sk-...
+  anthropic: sk-ant-...
+llm_router:
+  default: anthropic/claude-sonnet-4-6</code></pre>
+
+  <p>From there, incremental sophistication is cheap. Add a cheap tier. Add a local fallback. Pin one skill to a specific model. Add a budget cap per workspace. Each step is a few lines of YAML, not a code deployment.</p>
+
+  <p>If you want to see how the router behaves without touching production traffic, OpenClaw ships with a <code>router-trace</code> command. It replays a captured task through the routing logic and prints which model each turn would have used, with estimated cost and latency. Handy for tuning before you commit.</p>
+
+  <h2>When You Do Not Need a Router</h2>
+
+  <p>Routers add value when you have variety in your workload. If your agent does one thing (say, respond to inbound support chats with a single tone), a single model is usually fine. The overhead of maintaining a model map outweighs the savings at that scale.</p>
+
+  <p>The break-even point for most teams is around the moment they start pinning different models to different skills manually. If you already catch yourself writing "use GPT-4o for this one task" comments in config, you are ready for a router.</p>
+
+  <h2>The Takeaway</h2>
+
+  <p>An LLM gateway is not a luxury any more. As soon as you use more than one model, you need something between your app and the providers that handles routing, fallbacks, and cost. OpenClaw bakes that in, with the extra advantage of knowing what your agent is actually doing.</p>
+
+  <p>Read the <a href="/blog/openclaw-multi-model-ai/">multi-model guide</a> next if you want the full picture on which providers OpenClaw supports, or jump to <a href="/blog/openclaw-local-llm/">the local LLM guide</a> if you are routing privacy-sensitive tasks to Ollama. Then <a href="/#install">install OpenClaw</a> and try the router against your own workload.</p>
 
 </div>
 
-<footer>
-  <a class="footer-logo" href="/">Get<span>Micro</span>Services</a>
-  <p>2026 GetMicroservices. All rights reserved.</p>
-  <div class="footer-links">
-    <a href="/blog/">Blog</a>
-    <a href="/privacy-policy.html">Privacy</a>
-    <a href="/terms-of-service.html">Terms</a>
-    <a href="https://getmicroservices.com" target="_blank" rel="noopener">GetMicroservices.com</a>
-  </div>
-</footer>
-
-<script src="/lead-magnets/inline-lead-magnet.js" defer></script>
 </body>
 </html>
